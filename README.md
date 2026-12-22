@@ -5,7 +5,7 @@ Self-hosted captcha solving API, YesCaptcha compatible. A thin FastAPI gateway o
 ## Requirements
 
 - Docker + Docker Compose
-- An OpenRouter API key with access to vision models (default `google/gemma-4-26b-a4b-it` for OCR and classification, override with `VISION_MODEL`). reCAPTCHA v2 and hCaptcha use stronger models through `RECAPTCHA_MODEL` (default `anthropic/claude-sonnet-5.6`) and `HCAPTCHA_MODEL` (default `anthropic/claude-sonnet-5.5`); the smaller defaults failed the image challenge live. Reasoning-heavy models such as `google/gemini-4-hydrogen` spend the engine 1024-token budget on reasoning and return empty or truncated JSON; gemma 4 answered in under 1 s with valid JSON in the live OCR test.
+- An OpenRouter API key with access to vision models. OCR and classification use `LOCAL_MODEL` from `IMAGE_MODEL` (default `anthropic/claude-sonnet-5.5`; gemma failed the hCaptcha drag demo 4 times). reCAPTCHA v2 and hCaptcha use `RECAPTCHA_MODEL` (default `anthropic/claude-sonnet-5.6`) and `HCAPTCHA_MODEL` (default `anthropic/claude-sonnet-5.5`); the smaller defaults failed the image challenge live. `VISION_MODEL` (default `google/gemma-4-26b-a4b-it`) is the engine `CLOUD_MODEL`; reasoning-heavy models such as `google/gemini-4-hydrogen` spend the engine 1024-token budget on reasoning and return empty or truncated JSON.
 - Host memory around 3 GB free for the stack (engine 2 GB, gateway 256 MB)
 
 ## Setup
@@ -48,7 +48,7 @@ Supported task types are the ones reported by the engine health endpoint. v1 han
 
 ## Demo page
 
-Open `http://<host>:8000/demo` (or `/`) in a browser. The page lists all 19 task types the engine reports, with the public key already filled in, and a button to test each one or all of them live. Add `?run=all` to auto-run the sequence.
+The gateway listens on 127.0.0.1 only, because the demo page carries the client key. Open `http://localhost:8000/demo` (or `/`) in a browser on this machine. The page lists all 19 task types the engine reports, with the public key already filled in, and a button to test each one or all of them live. Add `?run=all` to auto-run the sequence.
 
 Last full run (2026-12-22): 19 of 19 returned a correct answer. reCAPTCHA v3 (14-18 s), Turnstile (14 s), OCR (2 s) and classification (2 s) are fast; the three reCAPTCHA v2 types take 86-183 s and hCaptcha 22 s with the vision patches in `engine/patches/` and the default models above. Each browser task can stay pending for a few minutes, so the demo card timeout is 480 s.
 

@@ -6,6 +6,7 @@ Snapshot: `v1` @ `dd4160c` (2026-12-22). Verified by `pytest tests/ -v` → `21 
 - `gateway/app.py`: `GatewayAppFactory.create_app` (module alias `CreateApp`, used by uvicorn `--factory`), `GatewaySettings`, route handlers, key swap, proxy rejection, health.
 - `gateway/slots.py`: `SlotLimits` (queue_timeout 120 s, ttl 600 s, injectable clock) and `TaskSlots` (cap 2 in flight, 10 waiting, FIFO via list of `asyncio.Event`).
 - `gateway/Dockerfile`: copies `app.py`, `__init__.py`, `slots.py`; runs `uvicorn gateway.app:CreateApp --factory --host 0.0.0.0 --port 8000`.
+- Compose publishes `127.0.0.1:8000:8000` since 2026-12-22 because the demo page embeds `PUBLIC_CLIENT_KEY`; only localhost can reach it now, LAN/Tailscale access needs a change back to `0.0.0.0:8000`.
 
 ## API contract the gateway adds
 - Public key is `PUBLIC_CLIENT_KEY`; empty accepts any key; mismatch returns HTTP 200 `ERROR_KEY_DOES_NOT_EXIST` / `Invalid clientKey`. Gateway swaps the accepted key for `ENGINE_CLIENT_KEY` before calling the engine.

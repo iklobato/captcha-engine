@@ -16,6 +16,7 @@ Snapshot: `v1` @ `e0bbe70` plus uncommitted patch work (2026-12-22). Verified vi
   `google/gemma-4-26b-a4b-it http=200 fin=stop comp=167 reas=0 parse=True abcd=True 0.9s`
 - `openai/gpt-5-nano` also parsed (832 reasoning tokens of 930, close to the cap). `qwen/qwen3.7-flash` and `amazon/nova-lite-v1` were not good enough or did not mention ABCD.
 - Current default is `google/gemma-4-26b-a4b-it` in `docker-compose.yml` fallback, `.env.example`, `.env` and README. To change the model edit `VISION_MODEL` in `.env` and run `docker compose up -d engine`.
+- 2026-12-22 later: `LOCAL_MODEL` moved to `IMAGE_MODEL` default `anthropic/claude-sonnet-5.5` because gemma-4-26b failed the hCaptcha drag demo 4 pages while sonnet-5.5 passed on page 1. `CLOUD_MODEL` still `VISION_MODEL` gemma. Env inside container confirmed: `LOCAL_MODEL=anthropic/claude-sonnet-5.5`, `CLOUD_MODEL=google/gemma-4-26b-a4b-it`, `RECAPTCHA_MODEL=anthropic/claude-sonnet-5.6`, `HCAPTCHA_MODEL=anthropic/claude-sonnet-5.5`.
 - gemma 4 sometimes labels letters separately (`character A` ... `character D`) instead of one `ABCD` token, which the OCR test accepts via click labels.
 
 ## Vision patches (2026-12-22)
