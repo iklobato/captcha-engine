@@ -15,6 +15,7 @@ import httpx
 from fastapi import Body, FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 
+from gateway.demo import DemoPage
 from gateway.slots import SlotLimits, TaskSlots
 
 HTTP_OK = 200
@@ -302,6 +303,7 @@ class GatewayAppFactory:
         app.state.slots = cls.build_slots(config, clock)
         app.add_event_handler("shutdown", app.state.engine_client.aclose)
         GatewayRoutes(config).register(app)
+        DemoPage(config.public_client_key).register(app)
         return app
 
     @classmethod

@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Captcha Engine - demonstração</title>
+<style>
+  :root {
+    --bg: #f4f6fa;
+    --panel: #ffffff;
+    --text: #172033;
+    --muted: #5b6577;
+    --border: #d9dee8;
+    --accent: #2457c5;
+    --ok: #157347;
+    --ok-bg: #e3f4ea;
+    --warn: #8a5a00;
+    --warn-bg: #fdf1d6;
+    --fail: #b02a2a;
+    --fail-bg: #fbe5e5;
+    --run: #1d4fa8;
+    --run-bg: #e4ecfb;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+  }
+  header {
+    padding: 24px 20px 12px;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+  h1 { margin: 0 0 4px; font-size: 1.6rem; }
+  header p { margin: 0; color: var(--muted); }
+  .chip {
+    display: inline-block;
+    margin-top: 10px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.82rem;
+    background: var(--border);
+    color: var(--text);
+  }
+  .chip.ok { background: var(--ok-bg); color: var(--ok); }
+  .chip.fail { background: var(--fail-bg); color: var(--fail); }
+  .controls {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 12px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+  }
+  .controls label { font-size: 0.85rem; color: var(--muted); }
+  input[type="text"] {
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 0.9rem;
+    min-width: 200px;
+    background: var(--panel);
+    color: var(--text);
+  }
+  button {
+    padding: 8px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    font-size: 0.9rem;
+    cursor: pointer;
+  }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button:disabled { opacity: 0.55; cursor: default; }
+  #summary {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 0 20px 8px;
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+  main { max-width: 1200px; margin: 0 auto; padding: 0 20px 40px; }
+  section { margin-top: 22px; }
+  section h2 { font-size: 1.05rem; margin: 0 0 10px; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 12px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .card-head { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+  .card-head code { font-size: 0.82rem; word-break: break-all; }
+  .badge {
+    font-size: 0.75rem;
+    border-radius: 999px;
+    padding: 2px 8px;
+    background: var(--border);
+    color: var(--text);
+    white-space: nowrap;
+  }
+  .badge.run { background: var(--run-bg); color: var(--run); }
+  .badge.ok { background: var(--ok-bg); color: var(--ok); }
+  .badge.warn { background: var(--warn-bg); color: var(--warn); }
+  .badge.fail { background: var(--fail-bg); color: var(--fail); }
+  .card p { margin: 0; font-size: 0.86rem; color: var(--muted); }
+  .card p.inputs { font-size: 0.78rem; }
+  .card button { align-self: flex-start; }
+  .out { font-size: 0.82rem; }
+  .out details { margin-top: 4px; }
+  .out pre {
+    white-space: pre-wrap;
+    word-break: break-all;
+    background: var(--bg);
+    border-radius: 8px;
+    padding: 8px;
+    font-size: 0.75rem;
+    max-height: 220px;
+    overflow: auto;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Captcha Engine - todos os tipos</h1>
+  <p>Todos os tipos suportados pelo engine, com um botão de teste ao vivo contra o gateway.</p>
+  <span id="health" class="chip">verificando gateway...</span>
+</header>
+<div class="controls">
+  <label for="client-key">chave pública</label>
+  <input id="client-key" type="text" autocomplete="off">
+  <button id="run-all" class="primary">Testar todos</button>
+  <button id="clear">Limpar</button>
+</div>
+<div id="summary"></div>
+<main id="groups"></main>
+<script>
+const PUBLIC_KEY = __PUBLIC_CLIENT_KEY__;
+const POLL_MS = 2000;
+const TIMEOUT_MS = 240000;
+const TOKEN_MIN = 20;
+const OCR_TEXT = "ABCD";
+const V3_URL = "https://antcpt.com/score_detector/";
+const V3_KEY = "6LcR_okUAAAAAPYrPe-HK_0RULO1aZM15ENyM-Mf";
+const V3_ACTION = "homepage";
+const V2_URL = "https://www.google.com/recaptcha/api2/demo";
+const V2_KEY = "6Le-wvkSAAAAAPBMRTvw0Q4Muexq9bi0DJwx_mJ-";
+const HC_URL = "https://accounts.hcaptcha.com/demo";
+const HC_KEY = "10000000-ffff-ffff-ffff-000000000001";
+const TS_URL = "https://demo.turnstile.workers.dev";
+const TS_KEY = "1x00000000000000000000AA";
+
+function canvasB64(width, height, draw) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, width, height);
+  draw(ctx);
+  return canvas.toDataURL("image/png").split(",")[1];
+}
+
+function textImage() {
+  return canvasB64(320, 120, (ctx) => {
+    ctx.fillStyle = "#000000";
+    ctx.font = "bold 64px sans-serif";
+    ctx.textBaseline = "top";
+    ctx.fillText(OCR_TEXT, 10, 20);
+  });
+}
+
+function gridImage(cols, rows, marked) {
+  const cell = 100;
+  return canvasB64(cols * cell, rows * cell, (ctx) => {
+    for (let i = 0; i < cols * rows; i++) {
+      const x = (i % cols) * cell;
+      const y = Math.floor(i / cols) * cell;
+      ctx.strokeStyle = "#888888";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, cell - 1, cell - 1);
+      if (marked.includes(i)) {
+        ctx.fillStyle = "#ff0000";
+        ctx.beginPath();
+        ctx.arc(x + cell / 2, y + cell / 2, cell / 2 - 15, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = "#0000ff";
+        ctx.fillRect(x + 15, y + 15, cell - 30, cell - 30);
+      }
+    }
+  });
+}
+
+function singleShape(isCircle) {
+  return canvasB64(200, 200, (ctx) => {
+    if (isCircle) {
+      ctx.fillStyle = "#ff0000";
+      ctx.beginPath();
+      ctx.arc(100, 100, 70, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = "#0000ff";
+      ctx.fillRect(30, 30, 140, 140);
+    }
+  });
+}
+
+function browserTask(type, url, key, action) {
+  return () => {
+    const task = { type: type, websiteURL: url, websiteKey: key };
+    if (action) task.pageAction = action;
+    return task;
+  };
+}
+
+function ocrTask(type) {
+  return () => ({ type: type, body: textImage() });
+}
+
+function hasToken(reply) {
+  const s = reply.solution || {};
+  const token = s.gRecaptchaResponse || s.token || "";
+  return typeof token === "string" && token.length > TOKEN_MIN;
+}
+
+function ocrOk(reply) {
+  const s = reply.solution || {};
+  const raw = String(s.text || "");
+  if (raw.toUpperCase().includes(OCR_TEXT)) return true;
+  try {
+    const parsed = JSON.parse(raw);
+    const labels = (parsed.clicks || []).map((c) => String(c.label || "").trim().split(/\s+/).pop());
+    return labels.join("").toUpperCase() === OCR_TEXT;
+  } catch (err) {
+    return false;
+  }
+}
+
+function objectsMatch(expected) {
+  return (reply) => {
+    const s = reply.solution || {};
+    const got = (s.objects || []).slice().sort((a, b) => a - b);
+    return JSON.stringify(got) === JSON.stringify(expected);
+  };
+}
+
+function answerTrue(reply) {
+  const s = reply.solution || {};
+  return s.answer === true;
+}
+
+const TYPES = [
+  { group: "reCAPTCHA v3", type: "RecaptchaV3TaskProxyless", desc: "reCAPTCHA v3 clássico (proxyless).", inputs: "site antcpt.com, action homepage", build: browserTask("RecaptchaV3TaskProxyless", V3_URL, V3_KEY, V3_ACTION), check: hasToken },
+  { group: "reCAPTCHA v3", type: "RecaptchaV3TaskProxylessM1", desc: "Variante M1 do reCAPTCHA v3.", inputs: "site antcpt.com, action homepage", build: browserTask("RecaptchaV3TaskProxylessM1", V3_URL, V3_KEY, V3_ACTION), check: hasToken },
+  { group: "reCAPTCHA v3", type: "RecaptchaV3TaskProxylessM1S7", desc: "Variante M1S7 do reCAPTCHA v3.", inputs: "site antcpt.com, action homepage", build: browserTask("RecaptchaV3TaskProxylessM1S7", V3_URL, V3_KEY, V3_ACTION), check: hasToken },
+  { group: "reCAPTCHA v3", type: "RecaptchaV3TaskProxylessM1S9", desc: "Variante M1S9 do reCAPTCHA v3.", inputs: "site antcpt.com, action homepage", build: browserTask("RecaptchaV3TaskProxylessM1S9", V3_URL, V3_KEY, V3_ACTION), check: hasToken },
+  { group: "reCAPTCHA v3", type: "RecaptchaV3EnterpriseTask", desc: "reCAPTCHA v3 Enterprise.", inputs: "site antcpt.com, action homepage", build: browserTask("RecaptchaV3EnterpriseTask", V3_URL, V3_KEY, V3_ACTION), check: hasToken },
+  { group: "reCAPTCHA v3", type: "RecaptchaV3EnterpriseTaskM1", desc: "reCAPTCHA v3 Enterprise, variante M1.", inputs: "site antcpt.com, action homepage", build: browserTask("RecaptchaV3EnterpriseTaskM1", V3_URL, V3_KEY, V3_ACTION), check: hasToken },
+  { group: "reCAPTCHA v2", type: "NoCaptchaTaskProxyless", desc: "reCAPTCHA v2 clássico (checkbox).", inputs: "página demo do Google", build: browserTask("NoCaptchaTaskProxyless", V2_URL, V2_KEY), check: hasToken, expected: "token" },
+  { group: "reCAPTCHA v2", type: "RecaptchaV2TaskProxyless", desc: "reCAPTCHA v2.", inputs: "página demo do Google", build: browserTask("RecaptchaV2TaskProxyless", V2_URL, V2_KEY), check: hasToken, expected: "token" },
+  { group: "reCAPTCHA v2", type: "RecaptchaV2EnterpriseTaskProxyless", desc: "reCAPTCHA v2 Enterprise.", inputs: "página demo do Google", build: browserTask("RecaptchaV2EnterpriseTaskProxyless", V2_URL, V2_KEY), check: hasToken, expected: "token" },
+  { group: "hCaptcha", type: "HCaptchaTaskProxyless", desc: "hCaptcha (checkbox; desafio de imagem pode aparecer).", inputs: "página demo da hCaptcha", build: browserTask("HCaptchaTaskProxyless", HC_URL, HC_KEY), check: hasToken, expected: "token" },
+  { group: "Cloudflare Turnstile", type: "TurnstileTaskProxyless", desc: "Cloudflare Turnstile (chave de teste sempre passa).", inputs: "página demo da Cloudflare", build: browserTask("TurnstileTaskProxyless", TS_URL, TS_KEY), check: hasToken, expected: "token" },
+  { group: "Cloudflare Turnstile", type: "TurnstileTaskProxylessM1", desc: "Cloudflare Turnstile, variante M1.", inputs: "página demo da Cloudflare", build: browserTask("TurnstileTaskProxylessM1", TS_URL, TS_KEY), check: hasToken, expected: "token" },
+  { group: "Imagem para texto (OCR)", type: "ImageToTextTask", desc: "OCR de imagem com letras ABCD.", inputs: "imagem gerada com ABCD", build: ocrTask("ImageToTextTask"), check: ocrOk, expected: "ABCD" },
+  { group: "Imagem para texto (OCR)", type: "ImageToTextTaskMuggle", desc: "OCR, variante Muggle.", inputs: "imagem gerada com ABCD", build: ocrTask("ImageToTextTaskMuggle"), check: ocrOk, expected: "ABCD" },
+  { group: "Imagem para texto (OCR)", type: "ImageToTextTaskM1", desc: "OCR, variante M1.", inputs: "imagem gerada com ABCD", build: ocrTask("ImageToTextTaskM1"), check: ocrOk, expected: "ABCD" },
+  { group: "Classificação de imagem", type: "HCaptchaClassification", desc: "Classifica uma imagem: é um círculo vermelho?", inputs: "círculo vermelho + pergunta", build: () => ({ type: "HCaptchaClassification", image: singleShape(true), question: "Is this image a red circle? Answer true or false." }), check: answerTrue, expected: "true" },
+  { group: "Classificação de imagem", type: "ReCaptchaV2Classification", desc: "Grade 3x3: seleciona as células com círculo vermelho.", inputs: "grade 3x3 + pergunta", build: () => ({ type: "ReCaptchaV2Classification", image: gridImage(3, 3, [0, 4, 8]), question: "Select all cells with a red circle." }), check: objectsMatch([0, 4, 8]), expected: "[0, 4, 8]" },
+  { group: "Classificação de imagem", type: "FunCaptchaClassification", desc: "Grade 2x3: aponta a célula com círculo vermelho.", inputs: "grade 3x2 + pergunta", build: () => ({ type: "FunCaptchaClassification", image: gridImage(3, 2, [2]), question: "Which cell contains the red circle?" }), check: objectsMatch([2]), expected: "[2]" },
+  { group: "Classificação de imagem", type: "AwsClassification", desc: "Duas imagens: aponta qual tem o círculo vermelho.", inputs: "2 imagens + pergunta", build: () => ({ type: "AwsClassification", images: [singleShape(false), singleShape(true)], question: "Which image contains a red circle? Return its 0-indexed position." }), check: objectsMatch([1]), expected: "[1]" },
+];
+
+const results = new Map();
+
+function keyValue() {
+  return document.querySelector("#client-key").value;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function postJson(path, body) {
+  const resp = await fetch(path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return await resp.json();
+}
+
+function setBadge(type, text, cls) {
+  const el = document.querySelector(`#badge-${type}`);
+  el.textContent = text;
+  el.className = `badge ${cls}`;
+}
+
+function renderCard(entry, container) {
+  const card = document.createElement("article");
+  card.className = "card";
+  card.id = `card-${entry.type}`;
+  card.innerHTML = `
+    <div class="card-head">
+      <code>${entry.type}</code>
+      <span class="badge" id="badge-${entry.type}">pendente</span>
+    </div>
+    <p>${entry.desc}</p>
+    <p class="inputs">entrada: ${entry.inputs} · esperado: ${entry.expected || "token"}</p>
+    <button data-type="${entry.type}">Testar</button>
+    <div class="out" id="out-${entry.type}"></div>
+  `;
+  card.querySelector("button").addEventListener("click", () => runType(entry));
+  container.appendChild(card);
+}
+
+function buildCards() {
+  const groups = new Map();
+  for (const entry of TYPES) {
+    if (!groups.has(entry.group)) {
+      const section = document.createElement("section");
+      const heading = document.createElement("h2");
+      heading.textContent = entry.group;
+      const grid = document.createElement("div");
+      grid.className = "grid";
+      section.appendChild(heading);
+      section.appendChild(grid);
+      document.querySelector("#groups").appendChild(section);
+      groups.set(entry.group, grid);
+    }
+    renderCard(entry, groups.get(entry.group));
+  }
+}
+
+async function poll(taskId, type, start) {
+  const deadline = Date.now() + TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    const elapsed = Math.round((performance.now() - start) / 1000);
+    setBadge(type, `processando ${elapsed}s`, "run");
+    const reply = await postJson("/getTaskResult", { clientKey: keyValue(), taskId: taskId });
+    if (reply.errorId !== 0 || reply.status === "ready") return reply;
+    await sleep(POLL_MS);
+  }
+  return { errorId: 1, errorCode: "POLL_TIMEOUT", errorDescription: "tempo esgotado" };
+}
+
+function showOutput(entry, reply, seconds, ready, correct) {
+  const out = document.querySelector(`#out-${entry.type}`);
+  const verdict = ready ? (correct ? "resposta confere: sim" : "resposta confere: nao") : `erro: ${reply.errorCode || "?"}`;
+  const line = document.createElement("div");
+  line.textContent = `${ready ? "ready" : "falhou"} em ${seconds}s · ${verdict}`;
+  const details = document.createElement("details");
+  const summary = document.createElement("summary");
+  summary.textContent = "ver JSON";
+  const pre = document.createElement("pre");
+  pre.textContent = JSON.stringify(reply, null, 2);
+  details.appendChild(summary);
+  details.appendChild(pre);
+  out.innerHTML = "";
+  out.appendChild(line);
+  out.appendChild(details);
+}
+
+async function runType(entry) {
+  const card = document.querySelector(`#card-${entry.type}`);
+  const button = card.querySelector("button");
+  const out = document.querySelector(`#out-${entry.type}`);
+  button.disabled = true;
+  out.innerHTML = "";
+  setBadge(entry.type, "rodando", "run");
+  const start = performance.now();
+  let reply;
+  try {
+    const created = await postJson("/createTask", { clientKey: keyValue(), task: entry.build() });
+    if (created.errorId !== 0 || !created.taskId) {
+      reply = created;
+    } else {
+      reply = await poll(created.taskId, entry.type, start);
+    }
+  } catch (err) {
+    reply = { errorId: 1, errorCode: "CLIENT_ERROR", errorDescription: String(err) };
+  }
+  const seconds = ((performance.now() - start) / 1000).toFixed(1);
+  const ready = Boolean(reply && reply.errorId === 0 && reply.status === "ready");
+  const correct = ready ? Boolean(entry.check(reply)) : false;
+  if (ready && correct) setBadge(entry.type, "sucesso", "ok");
+  else if (ready) setBadge(entry.type, "pronto (divergente)", "warn");
+  else setBadge(entry.type, "falhou", "fail");
+  showOutput(entry, reply, seconds, ready, correct);
+  results.set(entry.type, { ready: ready, correct: correct, seconds: seconds });
+  button.disabled = false;
+  return results.get(entry.type);
+}
+
+function showSummary() {
+  const counts = { success: 0, ready: 0, fail: 0 };
+  const failed = [];
+  for (const entry of TYPES) {
+    const item = results.get(entry.type);
+    if (!item) continue;
+    if (item.ready && item.correct) counts.success += 1;
+    else if (item.ready) counts.ready += 1;
+    else { counts.fail += 1; failed.push(entry.type); }
+  }
+  const text = `${TYPES.length} tipos · ${counts.success} com resposta certa · ${counts.ready} prontos divergentes · ${counts.fail} falharam`;
+  const el = document.querySelector("#summary");
+  el.textContent = text + (failed.length ? ` (${failed.join(", ")})` : "");
+}
+
+let running = false;
+
+async function runAll() {
+  if (running) return;
+  running = true;
+  document.querySelector("#run-all").disabled = true;
+  document.querySelector("#summary").textContent = "Rodando todos em sequencia...";
+  for (const entry of TYPES) {
+    await runType(entry);
+  }
+  running = false;
+  document.querySelector("#run-all").disabled = false;
+  showSummary();
+  window.__DEMO_DONE__ = true;
+}
+
+function clearAll() {
+  results.clear();
+  for (const entry of TYPES) {
+    setBadge(entry.type, "pendente", "");
+    document.querySelector(`#out-${entry.type}`).innerHTML = "";
+  }
+  document.querySelector("#summary").textContent = "";
+}
+
+async function loadHealth() {
+  const chip = document.querySelector("#health");
+  try {
+    const resp = await fetch("/health");
+    const data = await resp.json();
+    if (resp.ok && data.status === "ok") {
+      const engine = data.engine || {};
+      const count = (engine.supported_task_types || []).length;
+      chip.textContent = `gateway ok · engine ok · ${engine.local_model || "modelo"} · ${count} tipos`;
+      chip.className = "chip ok";
+    } else {
+      chip.textContent = `degradado: ${data.error || "engine fora"}`;
+      chip.className = "chip fail";
+    }
+  } catch (err) {
+    chip.textContent = "gateway fora do ar";
+    chip.className = "chip fail";
+  }
+}
+
+document.querySelector("#client-key").value = PUBLIC_KEY || "";
+document.querySelector("#run-all").addEventListener("click", runAll);
+document.querySelector("#clear").addEventListener("click", clearAll);
+buildCards();
+loadHealth();
+if (new URLSearchParams(location.search).get("run") === "all") runAll();
+</script>
+</body>
+</html>

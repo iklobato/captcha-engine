@@ -27,3 +27,9 @@ Snapshot: `v1` @ `dd4160c` (2026-12-22). Verified by `pytest tests/ -v` → `21 
 - Rotation: `RotatingFileHandler(10 MB, backupCount=5)` via logger name `gateway.tasks.<log_path>`.
 - Live evidence in `logs/tasks.jsonl`:
   `{"ts": "2026-12-22T01:59:30.230238+00:00", "taskId": "f631eab2-...", "type": "RecaptchaV3TaskProxyless", "websiteURL": "https://antcpt.com/score_detector/", "websiteKey": "6LcR_okUAAAAAPYrPe-HK_0RULO1aZM15ENyM-Mf", "key_id": "4dcb5d64"}`.
+
+## Demo page (2026-12-22)
+- `gateway/demo.py` (`DemoPage`) registers `GET /` and `GET /demo`, reads `gateway/static/demo.html` and replaces `__PUBLIC_CLIENT_KEY__` with the JSON-quoted `PUBLIC_CLIENT_KEY`. Wired in `create_app`; Dockerfile copies `demo.py` and `static/`.
+- `gateway/static/demo.html` is single file vanilla JS: canvas-generated inputs, 19 type cards, per-card button and "Testar todos" sequential runner; `?run=all` auto-runs and sets `window.__DEMO_DONE__ = true`, `#summary` holds the final counts.
+- `gateway/static/` is ignored by global `~/.gitignore` line 74 (`static/`); add `gateway/static/demo.html` with `git add -f`.
+- Test `tests/test_demo_page.py` asserts 200, key injection and all 19 type names in the HTML.

@@ -15,3 +15,9 @@ Snapshot: `v1` @ `dd4160c` (2026-12-22). Verified by running both suites in this
 - `pytest.ini` is ignored by global `~/.gitignore` line 128 (confirmed with `git check-ignore -v pytest.ini`), so it was added with `git add -f`; keep it tracked.
 - `LIVE_EXTRA=1` test posts hCaptcha demo (`https://accounts.hcaptcha.com/demo`, key `10000000-ffff-ffff-ffff-000000000001`) and Turnstile demo (`https://demo.turnstile.workers.dev`, key `1x00000000000000000000AA`) and only asserts ready or engine error; never executed.
 - Unverified: reCAPTCHA v2, hCaptcha and Turnstile live solving, and two concurrent browser tasks (cap behavior was only tested via fake engine in unit tests).
+
+## Full demo run (2026-12-22)
+- Ran `/demo?run=all` headless via Playwright inside `captcha-engine-engine-1` against `http://gateway:8000`; output kept at `/tmp/demo_page_run.json`.
+- Result: 19 tipos · 15 com resposta certa · 0 prontos divergentes · 4 falharam.
+- Passed: 6 reCAPTCHA v3 (14-16 s), 2 Turnstile (14 s), 3 OCR (2-4 s), 4 classification (2 s).
+- Failed with `ERROR_CAPTCHA_UNSOLVABLE`: NoCaptchaTaskProxyless, RecaptchaV2TaskProxyless, RecaptchaV2EnterpriseTaskProxyless (72 s each) and HCaptchaTaskProxyless (104 s). Engine limitation: v2 audio challenge and hCaptcha image challenge go through the vision model.

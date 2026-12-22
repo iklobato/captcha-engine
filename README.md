@@ -46,6 +46,12 @@ curl -s http://localhost:8000/getTaskResult -H "Content-Type: application/json" 
 
 Supported task types are the ones reported by the engine health endpoint. v1 handles reCAPTCHA v2/v3, hCaptcha, Turnstile, image OCR and image classification.
 
+## Demo page
+
+Open `http://<host>:8000/demo` (or `/`) in a browser. The page lists all 19 task types the engine reports, with the public key already filled in, and a button to test each one or all of them live. Add `?run=all` to auto-run the sequence.
+
+Last full run (2026-12-22): 15 of 19 returned a correct answer. reCAPTCHA v3 (6), Turnstile (2), OCR (3) and classification (4) passed; reCAPTCHA v2 (3) and hCaptcha (1) fail with `ERROR_CAPTCHA_UNSOLVABLE` because the upstream engine solves the audio/image challenge through the vision model only.
+
 ## Limits
 
 - Proxyless only. A task with `proxy` or `proxyType` is rejected with `ERROR_TASK_NOT_SUPPORTED`; solutions come from the server IP.
