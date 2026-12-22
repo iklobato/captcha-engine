@@ -1,0 +1,18 @@
+services:
+  engine:
+    build: ./engine
+    restart: unless-stopped
+    mem_limit: 2g
+    environment:
+      SERVER_PORT: "8001"
+      CLIENT_KEY: ${ENGINE_CLIENT_KEY}
+      CLOUD_BASE_URL: https://openrouter.ai/api/v1
+      CLOUD_API_KEY: ${OPENROUTER_API_KEY}
+      CLOUD_MODEL: ${VISION_MODEL:-google/gemini-4-hydrogen}
+      LOCAL_BASE_URL: https://openrouter.ai/api/v1
+      LOCAL_API_KEY: ${OPENROUTER_API_KEY}
+      LOCAL_MODEL: ${VISION_MODEL:-google/gemini-4-hydrogen}
+      BROWSER_HEADLESS: "true"
+      CAPTCHA_TIMEOUT: "30"
+      CAPTCHA_RETRIES: "3"
+      BROWSER_TIMEOUT: "30"
