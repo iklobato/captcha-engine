@@ -26,7 +26,7 @@ services:
     # measured 2026-12-22: 38 MiB idle after one task
     mem_limit: 256m
     ports:
-      - "127.0.0.1:8000:8000"
+      - "0.0.0.0:8000:8000"
     environment:
       ENGINE_BASE_URL: http://engine:8001
       ENGINE_CLIENT_KEY: ${ENGINE_CLIENT_KEY:-change-me-engine-key}

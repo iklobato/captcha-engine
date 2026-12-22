@@ -17,7 +17,7 @@ docker compose up -d --build
 curl http://localhost:8000/health
 ```
 
-Healthy output looks like `{"status":"ok","engine":{...}}`. To stop the stack run `docker compose down`.
+Healthy output looks like `{"status":"ok","engine":{...}}`. The gateway is published on `0.0.0.0:8000`, so other machines on the same LAN can call `http://<host-ip>:8000`; every request must send `clientKey` equal to `PUBLIC_CLIENT_KEY` from `.env`. To stop the stack run `docker compose down`.
 
 ## Supported captcha formats
 
