@@ -2,6 +2,7 @@ services:
   engine:
     build: ./engine
     restart: unless-stopped
+    # measured 2026-12-22: 397 MiB after one reCAPTCHA v3 browser task
     mem_limit: 2g
     environment:
       SERVER_PORT: "8001"
@@ -16,3 +17,21 @@ services:
       CAPTCHA_TIMEOUT: "30"
       CAPTCHA_RETRIES: "3"
       BROWSER_TIMEOUT: "30"
+  gateway:
+    build: ./gateway
+    restart: unless-stopped
+    # measured 2026-12-22: 38 MiB idle after one task
+    mem_limit: 256m
+    ports:
+      - "0.0.0.0:8000:8000"
+    environment:
+      ENGINE_BASE_URL: http://engine:8001
+      ENGINE_CLIENT_KEY: ${ENGINE_CLIENT_KEY}
+      PUBLIC_CLIENT_KEY: ${PUBLIC_CLIENT_KEY:-}
+      LOG_PATH: /app/logs/tasks.jsonl
+      MAX_IN_FLIGHT: "2"
+      MAX_WAITING: "10"
+    volumes:
+      - ./logs:/app/logs
+    depends_on:
+      - engine
