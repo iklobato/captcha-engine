@@ -1,6 +1,6 @@
 # captcha-engine: engine
 
-Snapshot: `v1` @ `dd4160c` (2026-12-22). Verified via compose health and live OCR. Upstream read only in `/tmp/omc/ohmycaptcha-0b543d5436700fa3455e634583e2642a8a64159f` (`src/services/recognition.py`, `src/api/routes.py`).
+Snapshot: `v1` @ `e0bbe70` plus uncommitted patch work (2026-12-22). Verified via compose health and live OCR. Upstream read only in `/tmp/omc/ohmycaptcha-0b543d5436700fa3455e634583e2642a8a64159f` (`src/services/recognition.py`, `src/api/routes.py`).
 
 ## Pin and layout
 - Engine is OhMyCaptcha pinned to commit `0b543d5436700fa3455e634583e2642a8a64159f` of `shenhao-stu/ohmycaptcha`, unmodified, in `engine/Dockerfile` (base `python:3.11-slim-bookworm`; Trixie dropped `ttf-unifont` and broke Playwright deps).
@@ -17,6 +17,13 @@ Snapshot: `v1` @ `dd4160c` (2026-12-22). Verified via compose health and live OC
 - `openai/gpt-5-nano` also parsed (832 reasoning tokens of 930, close to the cap). `qwen/qwen3.7-flash` and `amazon/nova-lite-v1` were not good enough or did not mention ABCD.
 - Current default is `google/gemma-4-26b-a4b-it` in `docker-compose.yml` fallback, `.env.example`, `.env` and README. To change the model edit `VISION_MODEL` in `.env` and run `docker compose up -d engine`.
 - gemma 4 sometimes labels letters separately (`character A` ... `character D`) instead of one `ABCD` token, which the OCR test accepts via click labels.
+
+## Vision patches (2026-12-22)
+- The engine image now copies `engine/patches/` over `/app/src/services/` after pip and Playwright install, so model swaps need no upstream fork. Files: `recaptcha_v2.py` and `hcaptcha.py`.
+- reCAPTCHA v2 algorithm: whole-grid vision prompt asking for tile indices plus prompt text, clean-state click invariant (`_SELECTED_STATE_JS` checked after 1 s, any selected tile means wrong set and triggers verify reset), up to 30 grid rounds, dynamic 3x3 and static 4x4. Default model `anthropic/claude-sonnet-5.6` via `RECAPTCHA_MODEL`.
+- hCaptcha patch uses `HCAPTCHA_MODEL` default `anthropic/claude-sonnet-5.5`; first live solve took 22.3 s.
+- Models tried live: `anthropic/claude-sonnet-5.6` solved v2 in 16 rounds (144 s single probe; engine tasks 86-183 s). `google/gemini-4-carbon` was slow (no token by round 10), `openai/gpt-6.1-terra` stuck, `anthropic/claude-haiku-5.5` failed.
+- `MAX_GRID_ROUNDS=30`; `CAPTCHA_TIMEOUT=30` was not enough for v2, real solve time 86-183 s per task (task stays pending while solver runs, engine TTL is 10 min).
 
 ## Health
 - `curl http://localhost:8000/health` → `{"status":"ok","engine":{"status":"ok","supported_task_types":[...19 types...],"browser_headless":true,"cloud_model":"google/gemma-4-26b-a4b-it","local_model":"google/gemma-4-26b-a4b-it"}}`.

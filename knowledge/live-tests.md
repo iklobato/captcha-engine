@@ -16,8 +16,12 @@ Snapshot: `v1` @ `dd4160c` (2026-12-22). Verified by running both suites in this
 - `LIVE_EXTRA=1` test posts hCaptcha demo (`https://accounts.hcaptcha.com/demo`, key `10000000-ffff-ffff-ffff-000000000001`) and Turnstile demo (`https://demo.turnstile.workers.dev`, key `1x00000000000000000000AA`) and only asserts ready or engine error; never executed.
 - Unverified: reCAPTCHA v2, hCaptcha and Turnstile live solving, and two concurrent browser tasks (cap behavior was only tested via fake engine in unit tests).
 
-## Full demo run (2026-12-22)
-- Ran `/demo?run=all` headless via Playwright inside `captcha-engine-engine-1` against `http://gateway:8000`; output kept at `/tmp/demo_page_run.json`.
+## Full demo run after fixes (2026-12-22)
+- Ran `/demo?run=all` headless via Playwright inside `captcha-engine-engine-1` against `http://gateway:8000`; output kept at `/tmp/demo_page_run_final.json`.
+- Result: 19 tipos · 19 com resposta certa · 0 prontos divergentes · 0 falharam.
+- Passed: 6 reCAPTCHA v3 (14-18 s), 3 reCAPTCHA v2 (86.4 s, 182.8 s, 154.6 s), hCaptcha 22.1 s, 2 Turnstile (14.1 s), 3 OCR (2.1-2.2 s), 4 classification (2.0 s).
+- Demo card timeout raised to 480 s (`gateway/static/demo.html`) because the 240 s timeout cut v2 tasks that were still solving (engine TTL is 10 min).
+
+## Earlier full demo run (before fixes)
 - Result: 19 tipos · 15 com resposta certa · 0 prontos divergentes · 4 falharam.
-- Passed: 6 reCAPTCHA v3 (14-16 s), 2 Turnstile (14 s), 3 OCR (2-4 s), 4 classification (2 s).
-- Failed with `ERROR_CAPTCHA_UNSOLVABLE`: NoCaptchaTaskProxyless, RecaptchaV2TaskProxyless, RecaptchaV2EnterpriseTaskProxyless (72 s each) and HCaptchaTaskProxyless (104 s). Engine limitation: v2 audio challenge and hCaptcha image challenge go through the vision model.
+- Failed with `ERROR_CAPTCHA_UNSOLVABLE`: reCAPTCHA v2 (3) and hCaptcha (1) with haiku and the old selection logic. Cause: weak model plus toggling old tiles instead of clean-state clicks.

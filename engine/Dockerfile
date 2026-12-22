@@ -11,6 +11,7 @@ WORKDIR /app
 RUN git clone "$OMC_REPO" . && git checkout "$OMC_REF"
 RUN pip install --no-cache-dir -r requirements.txt
 RUN playwright install --with-deps chromium
+COPY patches/ /app/src/services/
 
 EXPOSE 8001
 CMD ["python", "main.py"]
