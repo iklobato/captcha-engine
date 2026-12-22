@@ -19,7 +19,13 @@ curl http://localhost:8000/health
 
 Healthy output looks like `{"status":"ok","engine":{...}}`. The demo page is at `http://localhost:8000/demo`. To stop the stack run `docker compose down`.
 
-## API
+## Screenshots
+
+Demo page listing all engine task types:
+
+![demo page](docs/screenshots/demo-page.png)
+
+## Usage
 
 The gateway exposes the YesCaptcha endpoints on port 8000:
 
@@ -28,7 +34,7 @@ The gateway exposes the YesCaptcha endpoints on port 8000:
 - `POST /getBalance`
 - `GET /health` and `GET /api/v1/health`
 
-The `clientKey` you send is `PUBLIC_CLIENT_KEY`. The gateway swaps it for `ENGINE_CLIENT_KEY` before calling the engine.
+The `clientKey` you send is `PUBLIC_CLIENT_KEY`. The gateway swaps it for `ENGINE_CLIENT_KEY` before calling the engine. A task flow is always the same: call `createTask`, poll `getTaskResult` until `status` is `ready` or `error`.
 
 ### Image OCR example
 
@@ -45,6 +51,44 @@ curl -s http://localhost:8000/getTaskResult -H "Content-Type: application/json" 
 ```
 
 Supported task types are the ones reported by the engine health endpoint. v1 handles reCAPTCHA v2/v3, hCaptcha, Turnstile, image OCR and image classification.
+
+### More examples
+
+```bash
+# reCAPTCHA v2 (also NoCaptchaTaskProxyless and RecaptchaV2EnterpriseTaskProxyless)
+curl -s http://localhost:8000/createTask -H "Content-Type: application/json" -d '{"clientKey":"change-me-public-key","task":{"type":"RecaptchaV2TaskProxyless","websiteURL":"https://example.com","websiteKey":"<site key>"}}'
+
+# hCaptcha
+curl -s http://localhost:8000/createTask -H "Content-Type: application/json" -d '{"clientKey":"change-me-public-key","task":{"type":"HCaptchaTaskProxyless","websiteURL":"https://example.com","websiteKey":"<site key>"}}'
+
+# Turnstile
+curl -s http://localhost:8000/createTask -H "Content-Type: application/json" -d '{"clientKey":"change-me-public-key","task":{"type":"TurnstileTaskProxyless","websiteURL":"https://example.com","websiteKey":"<site key>"}}'
+
+# image classification (one of HCaptchaClassification, ReCaptchaV2Classification, FunCaptchaClassification, AwsClassification)
+curl -s http://localhost:8000/createTask -H "Content-Type: application/json" -d '{"clientKey":"change-me-public-key","task":{"type":"HCaptchaClassification","question":"select all cats","body":"<base64 of the image>"}}'
+
+# poll every 2-5 s until status is ready
+curl -s http://localhost:8000/getTaskResult -H "Content-Type: application/json" -d '{"clientKey":"change-me-public-key","taskId":"<taskId from createTask>"}'
+```
+
+A Python client is just the two calls in a loop:
+
+```python
+import time, requests
+
+BASE = "http://localhost:8000"
+KEY = "change-me-public-key"
+
+def solve(task):
+    task_id = requests.post(f"{BASE}/createTask", json={"clientKey": KEY, "task": task}).json()["taskId"]
+    while True:
+        result = requests.post(f"{BASE}/getTaskResult", json={"clientKey": KEY, "taskId": task_id}).json()
+        if result.get("status") in ("ready", "error"):
+            return result
+        time.sleep(3)
+
+print(solve({"type": "ImageToTextTask", "body": "<base64 image>"}))
+```
 
 ## Demo page
 
