@@ -34,6 +34,8 @@ The project covers 19 task types across 6 captcha formats. All are proxyless: th
 
 ### reCAPTCHA v3
 
+![reCAPTCHA v3 example](docs/images/recaptcha-v3.png)
+
 Invisible, score based captcha: no puzzle for the user. The engine opens a headless Chromium page and calls `grecaptcha.execute(sitekey, {action})`, using `grecaptcha.enterprise` when the page loads it.
 
 - Fields: `websiteURL`, `websiteKey`, optional `pageAction` (default `verify`), optional `minScore` (accepted and passed through, not enforced by the solver).
@@ -41,6 +43,8 @@ Invisible, score based captcha: no puzzle for the user. The engine opens a headl
 - Types: `RecaptchaV3TaskProxyless` (standard), `RecaptchaV3TaskProxylessM1`, `RecaptchaV3TaskProxylessM1S7`, `RecaptchaV3TaskProxylessM1S9`, `RecaptchaV3EnterpriseTask`, `RecaptchaV3EnterpriseTaskM1`. The M1 and S suffixes are YesCaptcha naming aliases; all six go through the same solver.
 
 ### reCAPTCHA v2
+
+![reCAPTCHA v2 example](docs/images/recaptcha-v2.png)
 
 Checkbox widget followed by an image challenge (3x3 dynamic grid or 4x4 static grid), optionally an audio challenge. The engine clicks the checkbox, sends the whole grid to the vision model (`RECAPTCHA_MODEL`, default `anthropic/claude-sonnet-5.6`), clicks the tiles the model chooses, checks that only those tiles stay selected, and submits. Wrong sets are reset through the verify button and retried up to 30 rounds.
 
@@ -50,6 +54,8 @@ Checkbox widget followed by an image challenge (3x3 dynamic grid or 4x4 static g
 
 ### hCaptcha
 
+![hCaptcha example](docs/images/hcaptcha.png)
+
 Checkbox and image, drag or multi-select challenge. The engine opens the page, goes through the checkbox, and the vision model (`HCAPTCHA_MODEL`, default `anthropic/claude-sonnet-5.5`) solves the challenge.
 
 - Fields: `websiteURL`, `websiteKey`.
@@ -57,6 +63,8 @@ Checkbox and image, drag or multi-select challenge. The engine opens the page, g
 - Type: `HCaptchaTaskProxyless`.
 
 ### Cloudflare Turnstile
+
+![Turnstile example](docs/images/turnstile.png)
 
 Managed or interactive widget. The engine opens the page, interacts with the widget, and extracts the token from `cf-turnstile-response` or `window.turnstile.getResponse()`.
 
@@ -66,6 +74,8 @@ Managed or interactive widget. The engine opens the page, interacts with the wid
 
 ### Image OCR and annotation
 
+![Image OCR example](docs/images/ocr.png)
+
 A single base64 image sent in `body` (not `image`). The image is resized to 1440x900 and the vision model (`IMAGE_MODEL`, default `anthropic/claude-sonnet-5.5`) identifies the captcha kind and returns coordinates: `click` (list of `x`, `y`, `label`), `slide` (`gap`, `slider`, `drag_distance`) or `drag_match` (pairs of `from` and `to`).
 
 - Fields: `body` with base64 image.
@@ -73,6 +83,8 @@ A single base64 image sent in `body` (not `image`). The image is resized to 1440
 - Types: `ImageToTextTask`, `ImageToTextTaskMuggle`, `ImageToTextTaskM1` (aliases).
 
 ### Image classification
+
+![Image classification example](docs/images/classification.png)
 
 One or more base64 images plus a question. The vision model returns the matching positions instead of a token.
 
