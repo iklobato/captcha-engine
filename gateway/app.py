@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import json
 import logging
@@ -34,6 +35,8 @@ PROXY_ERROR_DESCRIPTION = "proxy not supported in v1"
 OVERFLOW_CODE = "ERROR_TOO_MANY_TASKS"
 OVERFLOW_DESCRIPTION = "too many tasks in flight"
 UNAVAILABLE_CODE = "ERROR_SERVICE_UNAVAILABLE"
+INVALID_REPLY_DESCRIPTION = "engine returned invalid JSON"
+ENGINE_ERROR_DESCRIPTION = "engine request failed"
 PayloadBody = Annotated[dict[str, Any], Body()]
 
 
@@ -92,26 +95,35 @@ class GatewayRoutes:
         app.add_api_route("/api/v1/health", self.api_health, methods=["GET"])
         app.add_api_route("/health", self.health, methods=["GET"])
 
-    async def create_task(
-        self, request: Request, payload: PayloadBody
-    ) -> Response:
+    async def create_task(self, request: Request, payload: PayloadBody) -> Response:
+        rejected = self.rejected(payload)
+        if rejected is not None:
+            return rejected
+        slots = request.app.state.slots
+        if not await slots.acquire():
+            return self.error_response(OVERFLOW_CODE, OVERFLOW_DESCRIPTION)
+        response = await self.post_create(request, payload)
+        if response is None:
+            return self.error_response(UNAVAILABLE_CODE, ENGINE_ERROR_DESCRIPTION)
+        return self.accept_response(request, payload, response)
+
+    async def post_create(self, request: Request, payload: dict[str, Any]) -> httpx.Response | None:
+        client = request.app.state.engine_client
+        try:
+            return await client.post("/createTask", json=self.with_engine_key(payload))
+        except httpx.HTTPError:
+            request.app.state.slots.release_reservation()
+            return None
+        except asyncio.CancelledError:
+            request.app.state.slots.release_reservation()
+            raise
+
+    def rejected(self, payload: dict[str, Any]) -> JSONResponse | None:
         if self.key_rejected(payload):
             return self.error_response(KEY_ERROR_CODE, KEY_ERROR_DESCRIPTION)
         if self.proxy_rejected(payload):
             return self.error_response(PROXY_ERROR_CODE, PROXY_ERROR_DESCRIPTION)
-        slots = request.app.state.slots
-        if not await slots.acquire():
-            return self.error_response(OVERFLOW_CODE, OVERFLOW_DESCRIPTION)
-        client = request.app.state.engine_client
-        try:
-            response = await client.post(
-                "/createTask", json=self.with_engine_key(payload)
-            )
-        except httpx.HTTPError as error:
-            slots.release_reservation()
-            return self.error_response(UNAVAILABLE_CODE, type(error).__name__)
-        self.record_accepted(request, payload, response)
-        return self.pass_through(response)
+        return None
 
     async def get_task_result(
         self, request: Request, payload: PayloadBody
@@ -168,16 +180,23 @@ class GatewayRoutes:
             return self.error_response(UNAVAILABLE_CODE, type(error).__name__)
         return self.pass_through(response)
 
-    def record_accepted(
-        self, request: Request, payload: dict[str, Any], response: httpx.Response
-    ) -> None:
-        reply = json.loads(response.content)
+    def accept_response(self, request: Request, payload: dict[str, Any], response: httpx.Response) -> Response:
+        reply = self.parse_reply(response)
+        if reply is None:
+            request.app.state.slots.release_reservation()
+            return self.error_response(UNAVAILABLE_CODE, INVALID_REPLY_DESCRIPTION)
         if reply.get("errorId") != 0:
             request.app.state.slots.release_reservation()
-            return
+            return self.pass_through(response)
         task_id = reply.get("taskId")
         if isinstance(task_id, str):
             request.app.state.slots.bind(task_id)
+        else:
+            request.app.state.slots.release_reservation()
+        self.log_accepted(request, payload, reply)
+        return self.pass_through(response)
+
+    def log_accepted(self, request: Request, payload: dict[str, Any], reply: dict[str, Any]) -> None:
         entry = {
             "ts": datetime.now(UTC).isoformat(),
             "taskId": reply.get("taskId"),
@@ -188,15 +207,25 @@ class GatewayRoutes:
         }
         request.app.state.task_logger.info(json.dumps(entry))
 
-    def release_if_done(
-        self, request: Request, payload: dict[str, Any], response: httpx.Response
-    ) -> None:
-        reply = json.loads(response.content)
+    def release_if_done(self, request: Request, payload: dict[str, Any], response: httpx.Response) -> None:
+        reply = self.parse_reply(response)
+        if reply is None:
+            return
         if reply.get("status") != "ready" and reply.get("errorId") == 0:
             return
         task_id = payload.get("taskId")
         if isinstance(task_id, str):
             request.app.state.slots.release_task(task_id)
+
+    @classmethod
+    def parse_reply(cls, response: httpx.Response) -> dict[str, Any] | None:
+        try:
+            reply = json.loads(response.content)
+        except json.JSONDecodeError:
+            return None
+        if not isinstance(reply, dict):
+            return None
+        return reply
 
     def key_rejected(self, payload: dict[str, Any]) -> bool:
         expected = self.settings.public_client_key

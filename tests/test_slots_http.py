@@ -3,13 +3,16 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import pytest
 from fastapi import FastAPI
 from test_gateway import PUBLIC_KEY, GatewayHarness
 
 HTTP_OK = 200
+HTTP_SERVER_ERROR = 500
 STATUS_READY = "ready"
 OVERFLOW_CODE = "ERROR_TOO_MANY_TASKS"
 UNSOLVABLE_CODE = "ERROR_CAPTCHA_UNSOLVABLE"
+UNAVAILABLE_CODE = "ERROR_SERVICE_UNAVAILABLE"
 START_TIME = 0.0
 TTL_ADVANCE = 601.0
 QUEUE_SETTLE_SECONDS = 0.05
@@ -24,6 +27,33 @@ class FakeClock:
 
     def advance(self, seconds: float) -> None:
         self.now += seconds
+
+
+class FlakyEngine:
+    """Fails the first createTask with the given outcome, then succeeds."""
+
+    def __init__(self, failure: Any) -> None:
+        self.failure = failure
+        self.attempts = 0
+
+    def __call__(self, request: httpx.Request, body: Any) -> Any:
+        self.attempts += 1
+        if request.url.path == "/createTask" and self.attempts == 1:
+            return self.failure
+        if request.url.path == "/createTask":
+            return httpx.Response(HTTP_OK, json={"errorId": 0, "taskId": "t-ok"})
+        return httpx.Response(HTTP_OK, json={"errorId": 0, "status": STATUS_READY})
+
+
+class CancellingEngine:
+    def __init__(self) -> None:
+        self.attempts = 0
+
+    async def __call__(self, request: httpx.Request, body: Any) -> Any:
+        self.attempts += 1
+        if self.attempts == 1:
+            raise asyncio.CancelledError
+        return httpx.Response(HTTP_OK, json={"errorId": 0, "taskId": "t-ok"})
 
 
 class SlotsHarness:
@@ -90,6 +120,65 @@ def test_create_error_releases_slot(tmp_path: Path) -> None:
         GatewayHarness.post_json(app, "/createTask", SlotsHarness.payload("ok"))
     )
     assert failed.json()["errorId"] == 1
+    assert created.json() == {"errorId": 0, "taskId": "t-ok"}
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [httpx.ConnectError("refused"), httpx.ReadTimeout("timed out")],
+)
+def test_engine_failure_releases_slot(tmp_path: Path, failure: Exception) -> None:
+    harness = GatewayHarness(tmp_path, FlakyEngine(failure))
+    app = harness.build(max_in_flight=1, max_waiting=0)
+    failed = asyncio.run(
+        GatewayHarness.post_json(app, "/createTask", SlotsHarness.payload("a"))
+    )
+    created = asyncio.run(
+        GatewayHarness.post_json(app, "/createTask", SlotsHarness.payload("b"))
+    )
+    assert failed.json()["errorCode"] == UNAVAILABLE_CODE
+    assert created.json() == {"errorId": 0, "taskId": "t-ok"}
+
+
+def test_non_json_create_reply_releases_slot(tmp_path: Path) -> None:
+    failure = httpx.Response(HTTP_SERVER_ERROR, content=b"<html>oops</html>")
+    harness = GatewayHarness(tmp_path, FlakyEngine(failure))
+    app = harness.build(max_in_flight=1, max_waiting=0)
+    failed = asyncio.run(
+        GatewayHarness.post_json(app, "/createTask", SlotsHarness.payload("a"))
+    )
+    created = asyncio.run(
+        GatewayHarness.post_json(app, "/createTask", SlotsHarness.payload("b"))
+    )
+    assert failed.status_code == HTTP_OK
+    assert failed.json()["errorCode"] == UNAVAILABLE_CODE
+    assert created.json() == {"errorId": 0, "taskId": "t-ok"}
+
+
+def test_create_without_task_id_releases_slot(tmp_path: Path) -> None:
+    failure = httpx.Response(HTTP_OK, json={"errorId": 0})
+    harness = GatewayHarness(tmp_path, FlakyEngine(failure))
+    app = harness.build(max_in_flight=1, max_waiting=0)
+    first = asyncio.run(
+        GatewayHarness.post_json(app, "/createTask", SlotsHarness.payload("a"))
+    )
+    second = asyncio.run(
+        GatewayHarness.post_json(app, "/createTask", SlotsHarness.payload("b"))
+    )
+    assert first.json() == {"errorId": 0}
+    assert second.json() == {"errorId": 0, "taskId": "t-ok"}
+
+
+def test_cancelled_create_releases_slot(tmp_path: Path) -> None:
+    harness = GatewayHarness(tmp_path, CancellingEngine())
+    app = harness.build(max_in_flight=1, max_waiting=0)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(
+            GatewayHarness.post_json(app, "/createTask", SlotsHarness.payload("a"))
+        )
+    created = asyncio.run(
+        GatewayHarness.post_json(app, "/createTask", SlotsHarness.payload("b"))
+    )
     assert created.json() == {"errorId": 0, "taskId": "t-ok"}
 
 

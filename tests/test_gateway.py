@@ -14,6 +14,7 @@ from gateway.app import CreateApp, GatewaySettings
 HTTP_OK = 200
 HTTP_UNPROCESSABLE = 422
 HTTP_DOWN = 503
+HTTP_SERVER_ERROR = 500
 BALANCE_AMOUNT = 42
 MIN_SCORE = 0.7
 KEY_ID_LENGTH = 8
@@ -213,6 +214,18 @@ def test_health_degraded_when_engine_down(tmp_path: Path) -> None:
     resp = asyncio.run(GatewayHarness.get(app, "/health"))
     assert resp.status_code == HTTP_DOWN
     assert resp.json()["status"] == "degraded"
+
+
+def test_engine_non_json_poll_passes_through(tmp_path: Path) -> None:
+    def engine(request: httpx.Request, body: Any) -> Any:
+        return httpx.Response(HTTP_SERVER_ERROR, content=b"<html>bad gateway</html>")
+
+    harness = GatewayHarness(tmp_path, engine)
+    app = harness.build()
+    payload = {"clientKey": PUBLIC_KEY, "taskId": ENGINE_TASK_ID}
+    resp = asyncio.run(GatewayHarness.post_json(app, "/getTaskResult", payload))
+    assert resp.status_code == HTTP_SERVER_ERROR
+    assert resp.content == b"<html>bad gateway</html>"
 
 
 def test_log_line_written(tmp_path: Path) -> None:
