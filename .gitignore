@@ -5,3 +5,4 @@ __pycache__/
 *.pyc
 .superpowers/
 !docs/superpowers/specs/
+.venv/
