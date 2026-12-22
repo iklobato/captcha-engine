@@ -12,12 +12,12 @@ Self-hosted captcha solving API, YesCaptcha compatible. A thin FastAPI gateway o
 
 ```bash
 cp .env.example .env
-# edit .env: set OPENROUTER_API_KEY, ENGINE_CLIENT_KEY and PUBLIC_CLIENT_KEY
+# edit .env: set OPENROUTER_API_KEY (the only required value, the keys and models have defaults)
 docker compose up -d --build
 curl http://localhost:8000/health
 ```
 
-Healthy output looks like `{"status":"ok","engine":{...}}`.
+Healthy output looks like `{"status":"ok","engine":{...}}`. The demo page is at `http://localhost:8000/demo`. To stop the stack run `docker compose down`.
 
 ## API
 

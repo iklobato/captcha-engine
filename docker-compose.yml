@@ -6,14 +6,14 @@ services:
     mem_limit: 2g
     environment:
       SERVER_PORT: "8001"
-      CLIENT_KEY: ${ENGINE_CLIENT_KEY}
+      CLIENT_KEY: ${ENGINE_CLIENT_KEY:-change-me-engine-key}
       CLOUD_BASE_URL: https://openrouter.ai/api/v1
-      CLOUD_API_KEY: ${OPENROUTER_API_KEY}
+      CLOUD_API_KEY: ${OPENROUTER_API_KEY:?set OPENROUTER_API_KEY in .env}
       CLOUD_MODEL: ${VISION_MODEL:-google/gemma-4-26b-a4b-it}
       RECAPTCHA_MODEL: ${RECAPTCHA_MODEL:-anthropic/claude-sonnet-5.6}
       HCAPTCHA_MODEL: ${HCAPTCHA_MODEL:-anthropic/claude-sonnet-5.5}
       LOCAL_BASE_URL: https://openrouter.ai/api/v1
-      LOCAL_API_KEY: ${OPENROUTER_API_KEY}
+      LOCAL_API_KEY: ${OPENROUTER_API_KEY:?set OPENROUTER_API_KEY in .env}
       # 2026-12-22 hCaptcha drag demo: gemma-4-26b failed 4 pages, sonnet-5.5 passed on page 1
       LOCAL_MODEL: ${IMAGE_MODEL:-anthropic/claude-sonnet-5.5}
       BROWSER_HEADLESS: "true"
@@ -29,8 +29,8 @@ services:
       - "127.0.0.1:8000:8000"
     environment:
       ENGINE_BASE_URL: http://engine:8001
-      ENGINE_CLIENT_KEY: ${ENGINE_CLIENT_KEY}
-      PUBLIC_CLIENT_KEY: ${PUBLIC_CLIENT_KEY:-}
+      ENGINE_CLIENT_KEY: ${ENGINE_CLIENT_KEY:-change-me-engine-key}
+      PUBLIC_CLIENT_KEY: ${PUBLIC_CLIENT_KEY:-change-me-public-key}
       LOG_PATH: /app/logs/tasks.jsonl
       MAX_IN_FLIGHT: "2"
       MAX_WAITING: "10"
