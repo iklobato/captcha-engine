@@ -14,6 +14,8 @@ import httpx
 from fastapi import Body, FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 
+from gateway.slots import SlotLimits, TaskSlots
+
 HTTP_OK = 200
 HTTP_SERVICE_UNAVAILABLE = 503
 ENGINE_TIMEOUT_SECONDS = 60.0
@@ -21,6 +23,8 @@ HEALTH_TIMEOUT_SECONDS = 5.0
 LOG_MAX_BYTES = 10 * 1024 * 1024
 LOG_BACKUP_COUNT = 5
 KEY_ID_LENGTH = 8
+DEFAULT_MAX_IN_FLIGHT = 2
+DEFAULT_MAX_WAITING = 10
 DEFAULT_ENGINE_BASE_URL = "http://engine:8001"
 DEFAULT_LOG_PATH = "logs/tasks.jsonl"
 KEY_ERROR_CODE = "ERROR_KEY_DOES_NOT_EXIST"
@@ -77,20 +81,6 @@ class TaskLogger:
         return logger
 
 
-class AlwaysAvailableSlots:
-    async def acquire(self) -> bool:
-        return True
-
-    def bind(self, task_id: str) -> None:
-        pass
-
-    def release_reservation(self) -> None:
-        pass
-
-    def release_task(self, task_id: str) -> None:
-        pass
-
-
 class GatewayRoutes:
     def __init__(self, settings: GatewaySettings) -> None:
         self.settings = settings
@@ -128,7 +118,15 @@ class GatewayRoutes:
     ) -> Response:
         if self.key_rejected(payload):
             return self.error_response(KEY_ERROR_CODE, KEY_ERROR_DESCRIPTION)
-        return await self.forward(request, "/getTaskResult", payload)
+        client = request.app.state.engine_client
+        try:
+            response = await client.post(
+                "/getTaskResult", json=self.with_engine_key(payload)
+            )
+        except httpx.HTTPError as error:
+            return self.error_response(UNAVAILABLE_CODE, type(error).__name__)
+        self.release_if_done(request, payload, response)
+        return self.pass_through(response)
 
     async def get_balance(
         self, request: Request, payload: PayloadBody
@@ -175,7 +173,11 @@ class GatewayRoutes:
     ) -> None:
         reply = json.loads(response.content)
         if reply.get("errorId") != 0:
+            request.app.state.slots.release_reservation()
             return
+        task_id = reply.get("taskId")
+        if isinstance(task_id, str):
+            request.app.state.slots.bind(task_id)
         entry = {
             "ts": datetime.now(UTC).isoformat(),
             "taskId": reply.get("taskId"),
@@ -185,6 +187,16 @@ class GatewayRoutes:
             "key_id": self.key_id(payload.get("clientKey", "")),
         }
         request.app.state.task_logger.info(json.dumps(entry))
+
+    def release_if_done(
+        self, request: Request, payload: dict[str, Any], response: httpx.Response
+    ) -> None:
+        reply = json.loads(response.content)
+        if reply.get("status") != "ready" and reply.get("errorId") == 0:
+            return
+        task_id = payload.get("taskId")
+        if isinstance(task_id, str):
+            request.app.state.slots.release_task(task_id)
 
     def key_rejected(self, payload: dict[str, Any]) -> bool:
         expected = self.settings.public_client_key
@@ -258,10 +270,24 @@ class GatewayAppFactory:
             timeout=ENGINE_TIMEOUT_SECONDS,
         )
         app.state.task_logger = TaskLogger.build(config.log_path)
-        app.state.slots = AlwaysAvailableSlots()
+        app.state.slots = cls.build_slots(config, clock)
         app.add_event_handler("shutdown", app.state.engine_client.aclose)
         GatewayRoutes(config).register(app)
         return app
+
+    @classmethod
+    def build_slots(cls, settings: GatewaySettings, clock: Callable[[], float]) -> TaskSlots:
+        max_in_flight = DEFAULT_MAX_IN_FLIGHT
+        if settings.max_in_flight is not None:
+            max_in_flight = settings.max_in_flight
+        max_waiting = DEFAULT_MAX_WAITING
+        if settings.max_waiting is not None:
+            max_waiting = settings.max_waiting
+        return TaskSlots(
+            max_in_flight=max_in_flight,
+            max_waiting=max_waiting,
+            limits=SlotLimits(clock=clock),
+        )
 
 
 CreateApp = GatewayAppFactory.create_app

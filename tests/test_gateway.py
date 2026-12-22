@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import json
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,8 @@ ENGINE_KEY = "engine-key"
 
 class GatewayHarness:
     """Records engine calls and builds the gateway against a fake engine."""
+
+    clock: Callable[[], float] = time.monotonic
 
     def __init__(
         self,
@@ -68,7 +71,7 @@ class GatewayHarness:
             max_waiting=max_waiting,
         )
         transport = httpx.MockTransport(self._record)
-        return CreateApp(settings=settings, engine_transport=transport)
+        return CreateApp(settings=settings, engine_transport=transport, clock=self.clock)
 
     @classmethod
     async def post_json(cls, app: FastAPI, path: str, payload: dict[str, Any]) -> httpx.Response:
