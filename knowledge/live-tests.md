@@ -16,6 +16,13 @@ Snapshot: `v1` @ `dd4160c` (2026-12-22). Verified by running both suites in this
 - `LIVE_EXTRA=1` test posts hCaptcha demo (`https://accounts.hcaptcha.com/demo`, key `10000000-ffff-ffff-ffff-000000000001`) and Turnstile demo (`https://demo.turnstile.workers.dev`, key `1x00000000000000000000AA`) and only asserts ready or engine error; never executed.
 - Unverified: reCAPTCHA v2, hCaptcha and Turnstile live solving, and two concurrent browser tasks (cap behavior was only tested via fake engine in unit tests).
 
+## Hard live matrix (2026-12-22)
+- `tests/test_live_hard.py` (marker `live_hard`, excluded by default in `pytest.ini`) drives real pages through `tests/page_driver.py` copied into the engine container (host venv has no Playwright) and `docker exec`, using `os.system`.
+- Run: `.venv/bin/python -m pytest tests/test_live_hard.py -o addopts="" -m live_hard -v`.
+- Result: 39 tests, 34 passed, 5 failed, 30 min 10 s; 21 end to end on the page. Rows in `logs/live-hard-report.jsonl`.
+- Failures: 2captcha v3 standard flaky navigation; 2captcha v2 standard and invisible failed after 3 attempts; Turnstile 2captcha interactive 3x failed (token timeout) for both types.
+- Real URLs and keys are constants at the top of `tests/test_live_hard.py` (Google demo, recaptcha-demo.appspot.com, 2captcha demos, accounts.hcaptcha.com/demo with and without `?sitekey=...&secret=...`, demo.turnstile.workers.dev).
+
 ## Full demo run after fixes (2026-12-22)
 - Ran `/demo?run=all` headless via Playwright inside `captcha-engine-engine-1` against `http://gateway:8000`; output kept at `/tmp/demo_page_run_final.json`.
 - Result: 19 tipos · 19 com resposta certa · 0 prontos divergentes · 0 falharam.

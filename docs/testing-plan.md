@@ -116,6 +116,32 @@ E2E for real grids: the driver clicks the indices returned by the classification
 
 Estimated wall time for the full run: 30 to 45 minutes, dominated by reCAPTCHA v2 tasks (86 to 183 s each) and by 3x repetitions. Cost is OpenRouter usage per vision call; v2 with Sonnet is the largest part.
 
+## Results of the first full run
+
+Run on 2026-12-22, wall time 30 min 10 s: 39 tests, 34 passed, 5 failed. 21 cases verified end to end on the page. Raw rows are in `logs/live-hard-report.jsonl`.
+
+Passed highlights:
+
+- reCAPTCHA v3: official score demo and all 5 alias types verified by the verify endpoint (score 0.9), 2captcha enterprise page, antcpt token.
+- reCAPTCHA v2: Google demo widget 3 of 3, appspot checkbox, `NoCaptchaTaskProxyless` alias 3 of 3, 2captcha enterprise page.
+- hCaptcha: official interactive page and test key page, both end to end.
+- Turnstile: workers demo pass key end to end.
+- OCR: synthetic ABCD and hard text, real 2captcha normal captcha solved and accepted by the page.
+- Classification: all 7 synthetic cases exact; click annotation shape and bounds.
+- Error cases and two concurrent browser tasks.
+
+Failed cases:
+
+- `RecaptchaV3TaskProxyless@2captcha`: flaky, the 2captcha page navigates during `grecaptcha.execute`; it passed in an earlier run with the same code.
+- `RecaptchaV2TaskProxyless@2captcha` and `@2captcha-invisible`: engine returned `ERROR_CAPTCHA_UNSOLVABLE` after 3 attempts; the same 2captcha v2 page passed in another run, so treat as flaky or heavy challenge.
+- `TurnstileTaskProxyless@2captcha-3x` and `TurnstileTaskProxylessM1@2captcha-3x`: engine never obtained a token on the forced interactive 3x key (timeout after 3 attempts).
+
+Fixes made while testing:
+
+- `engine/patches/classification.py`: parse the JSON object even when the model adds prose before it; sonnet 5.5 returned `The image is...` before the JSON and every grid failed.
+- `engine/patches/hcaptcha.py`: screenshot `.challenge-view` instead of `canvas`; new hCaptcha challenges render a grid of divs, not a canvas.
+- `engine/Dockerfile`: change `wait_until` from `networkidle` to `domcontentloaded` in reCAPTCHA v3 and Turnstile; 2captcha pages never reach network idle.
+
 ## Open risks
 
 - nopecha pages show a Cloudflare interstitial to headless Chromium; they may need a headed browser or stealth flags, otherwise mark as skipped with reason.

@@ -20,7 +20,9 @@ Snapshot: `v1` @ `e0bbe70` plus uncommitted patch work (2026-12-22). Verified vi
 - gemma 4 sometimes labels letters separately (`character A` ... `character D`) instead of one `ABCD` token, which the OCR test accepts via click labels.
 
 ## Vision patches (2026-12-22)
-- The engine image now copies `engine/patches/` over `/app/src/services/` after pip and Playwright install, so model swaps need no upstream fork. Files: `recaptcha_v2.py` and `hcaptcha.py`.
+- The engine image now copies `engine/patches/` over `/app/src/services/` after pip and Playwright install, so model swaps need no upstream fork. Files: `recaptcha_v2.py`, `hcaptcha.py`, `classification.py`; the Dockerfile also runs `sed` to change `wait_until="networkidle"` to `"domcontentloaded"` in `recaptcha_v3.py` and `turnstile.py` because 2captcha pages never reach network idle.
+- `classification.py`: upstream parser failed when the model added prose before the JSON (sonnet 5.5 did this on every grid), so the patch extracts the first `{...}` object after trying strict JSON.
+- `hcaptcha.py`: hCaptcha now renders grid challenges as divs (`.task-grid`/`.task-image`), not a canvas, so the solver screenshots `.challenge-view` and clicks by its bounding box; the vision prompt was generalized to grid cells, icons and characters. Official interactive page passed in the full matrix run; earlier runs failed depending on the challenge type.
 - reCAPTCHA v2 algorithm: whole-grid vision prompt asking for tile indices plus prompt text, clean-state click invariant (`_SELECTED_STATE_JS` checked after 1 s, any selected tile means wrong set and triggers verify reset), up to 30 grid rounds, dynamic 3x3 and static 4x4. Default model `anthropic/claude-sonnet-5.6` via `RECAPTCHA_MODEL`.
 - hCaptcha patch uses `HCAPTCHA_MODEL` default `anthropic/claude-sonnet-5.5`; first live solve took 22.3 s.
 - Models tried live: `anthropic/claude-sonnet-5.6` solved v2 in 16 rounds (144 s single probe; engine tasks 86-183 s). `google/gemini-4-carbon` was slow (no token by round 10), `openai/gpt-6.1-terra` stuck, `anthropic/claude-haiku-5.5` failed.

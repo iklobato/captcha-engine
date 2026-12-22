@@ -54,13 +54,14 @@ POINT_PROMPT_TEMPLATE = (
     "at the center of each matching object. [] if none."
 )
 ICON_GUIDANCE = (
-    "Only count the clearly distinct circular/rectangular cutout icons placed "
-    "over the background; ignore the scenery background itself."
+    "Click the center of each matching item. The challenge can be a grid of "
+    "image cells, cutout icons or characters. Match the question or example shown."
 )
 POINT_PATTERN = re.compile(r"\[.*\]", re.DOTALL)
 HCAPTCHA_URL_MARKER = "hcaptcha.html"
 CHALLENGE_URL_MARKER = "frame=challenge"
 DRAG_MARKER = "drag"
+CHALLENGE_VIEW_SELECTOR = ".challenge-view"
 SKIP_SELECTOR = 'div[title^="Skip Challenge"]'
 PROMPT_SELECTOR = "#prompt-question"
 CANVAS_SELECTOR = "canvas"
@@ -307,10 +308,11 @@ class HCaptchaSolver:
         await asyncio.sleep(SKIP_WAIT_SECONDS)
 
     async def _solve_canvas(self, page: Any, frame: Any, detector: PointDetector) -> None:
-        canvas = frame.locator(CANVAS_SELECTOR).first
+        challenge_view = frame.locator(CHALLENGE_VIEW_SELECTOR).first
         prompt = await self._challenge_prompt(frame)
-        points = await detector.locate_points(await canvas.screenshot(), prompt)
-        bounds = await canvas.bounding_box()
+        screenshot = await challenge_view.screenshot()
+        points = await detector.locate_points(screenshot, prompt)
+        bounds = await challenge_view.bounding_box()
         if bounds is None:
             return
         for point in points:

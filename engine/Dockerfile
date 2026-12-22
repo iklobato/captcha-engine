@@ -12,6 +12,8 @@ RUN git clone "$OMC_REPO" . && git checkout "$OMC_REF"
 RUN pip install --no-cache-dir -r requirements.txt
 RUN playwright install --with-deps chromium
 COPY patches/ /app/src/services/
+RUN sed -i 's/wait_until="networkidle"/wait_until="domcontentloaded"/' \
+    /app/src/services/recaptcha_v3.py /app/src/services/turnstile.py
 
 EXPOSE 8001
 CMD ["python", "main.py"]
