@@ -5,7 +5,7 @@ Self-hosted captcha solving API, YesCaptcha compatible. A thin FastAPI gateway o
 ## Requirements
 
 - Docker + Docker Compose
-- An OpenRouter API key with access to vision models. OCR and classification use `LOCAL_MODEL` from `IMAGE_MODEL` (default `anthropic/claude-sonnet-5.5`; gemma failed the hCaptcha drag demo 4 times). reCAPTCHA v2 and hCaptcha use `RECAPTCHA_MODEL` (default `anthropic/claude-sonnet-5.6`) and `HCAPTCHA_MODEL` (default `anthropic/claude-sonnet-5.5`); the smaller defaults failed the image challenge live. `VISION_MODEL` (default `google/gemma-4-26b-a4b-it`) is the engine `CLOUD_MODEL`; reasoning-heavy models such as `google/gemini-4-hydrogen` spend the engine 1024-token budget on reasoning and return empty or truncated JSON.
+- An OpenRouter API key with access to vision models. OCR and classification use `LOCAL_MODEL` from `IMAGE_MODEL` (default `anthropic/claude-sonnet-5.5`; gemma failed the hCaptcha drag captcha 4 times). reCAPTCHA v2 and hCaptcha use `RECAPTCHA_MODEL` (default `anthropic/claude-sonnet-5.6`) and `HCAPTCHA_MODEL` (default `anthropic/claude-sonnet-5.5`); the smaller defaults failed the image challenge live. `VISION_MODEL` (default `google/gemma-4-26b-a4b-it`) is the engine `CLOUD_MODEL`; reasoning-heavy models such as `google/gemini-4-hydrogen` spend the engine 1024-token budget on reasoning and return empty or truncated JSON.
 - Host memory around 3 GB free for the stack (engine 2 GB, gateway 256 MB)
 
 ## Setup
@@ -17,13 +17,70 @@ docker compose up -d --build
 curl http://localhost:8000/health
 ```
 
-Healthy output looks like `{"status":"ok","engine":{...}}`. The demo page is at `http://localhost:8000/demo`. To stop the stack run `docker compose down`.
+Healthy output looks like `{"status":"ok","engine":{...}}`. To stop the stack run `docker compose down`.
 
-## Screenshots
+## Supported captcha formats
 
-Demo page listing all engine task types:
+The project covers 19 task types across 6 captcha formats. All are proxyless: the solver connects from the server IP.
 
-![demo page](docs/screenshots/demo-page.png)
+| Format | Types | Solution field | Typical live time |
+|---|---|---|---|
+| reCAPTCHA v3 | 6 | `gRecaptchaResponse` | 14-18 s |
+| reCAPTCHA v2 | 3 | `gRecaptchaResponse` | 86-183 s |
+| hCaptcha | 1 | `gRecaptchaResponse` | 22 s |
+| Cloudflare Turnstile | 2 | `token` | 14 s |
+| Image OCR / annotation | 3 | `text` | 2 s |
+| Image classification | 4 | `objects` or `answer` | 2 s |
+
+### reCAPTCHA v3
+
+Invisible, score based captcha: no puzzle for the user. The engine opens a headless Chromium page and calls `grecaptcha.execute(sitekey, {action})`, using `grecaptcha.enterprise` when the page loads it.
+
+- Fields: `websiteURL`, `websiteKey`, optional `pageAction` (default `verify`), optional `minScore` (accepted and passed through, not enforced by the solver).
+- Solution: `{"gRecaptchaResponse": "<token>"}`.
+- Types: `RecaptchaV3TaskProxyless` (standard), `RecaptchaV3TaskProxylessM1`, `RecaptchaV3TaskProxylessM1S7`, `RecaptchaV3TaskProxylessM1S9`, `RecaptchaV3EnterpriseTask`, `RecaptchaV3EnterpriseTaskM1`. The M1 and S suffixes are YesCaptcha naming aliases; all six go through the same solver.
+
+### reCAPTCHA v2
+
+Checkbox widget followed by an image challenge (3x3 dynamic grid or 4x4 static grid), optionally an audio challenge. The engine clicks the checkbox, sends the whole grid to the vision model (`RECAPTCHA_MODEL`, default `anthropic/claude-sonnet-5.6`), clicks the tiles the model chooses, checks that only those tiles stay selected, and submits. Wrong sets are reset through the verify button and retried up to 30 rounds.
+
+- Fields: `websiteURL`, `websiteKey`, optional `isInvisible`.
+- Solution: `{"gRecaptchaResponse": "<token>"}`.
+- Types: `RecaptchaV2TaskProxyless`, `NoCaptchaTaskProxyless` (alias), `RecaptchaV2EnterpriseTaskProxyless` (Enterprise widget, same solver).
+
+### hCaptcha
+
+Checkbox and image, drag or multi-select challenge. The engine opens the page, goes through the checkbox, and the vision model (`HCAPTCHA_MODEL`, default `anthropic/claude-sonnet-5.5`) solves the challenge.
+
+- Fields: `websiteURL`, `websiteKey`.
+- Solution: `{"gRecaptchaResponse": "<token>"}`.
+- Type: `HCaptchaTaskProxyless`.
+
+### Cloudflare Turnstile
+
+Managed or interactive widget. The engine opens the page, interacts with the widget, and extracts the token from `cf-turnstile-response` or `window.turnstile.getResponse()`.
+
+- Fields: `websiteURL`, `websiteKey`.
+- Solution: `{"token": "<token>"}`.
+- Types: `TurnstileTaskProxyless`, `TurnstileTaskProxylessM1` (alias, same solver).
+
+### Image OCR and annotation
+
+A single base64 image sent in `body` (not `image`). The image is resized to 1440x900 and the vision model (`IMAGE_MODEL`, default `anthropic/claude-sonnet-5.5`) identifies the captcha kind and returns coordinates: `click` (list of `x`, `y`, `label`), `slide` (`gap`, `slider`, `drag_distance`) or `drag_match` (pairs of `from` and `to`).
+
+- Fields: `body` with base64 image.
+- Solution: `{"text": "<JSON string with captcha_type and coordinates>"}`.
+- Types: `ImageToTextTask`, `ImageToTextTaskMuggle`, `ImageToTextTaskM1` (aliases).
+
+### Image classification
+
+One or more base64 images plus a question. The vision model returns the matching positions instead of a token.
+
+- Fields: image in `image`, `images` (list), `body` or `queries` (hCaptcha style list); question in `question` or `queries`.
+- Solution: `{"objects": [0, 4, 8]}` (0-based indices, left to right, top to bottom) or `{"answer": true}` / `{"answer": [0, 2]}` for `HCaptchaClassification`.
+- Types: `HCaptchaClassification` (single image true/false or grid), `ReCaptchaV2Classification` (3x3 or 4x4 grid, returns `objects`), `FunCaptchaClassification` (2x3 grid, one correct cell in `objects`), `AwsClassification` (index of the matching image in `objects`).
+
+A full live run of all 19 types on 2026-12-22 returned a correct answer for every type, using the vision patches in `engine/patches/`.
 
 ## Usage
 
@@ -89,12 +146,6 @@ def solve(task):
 
 print(solve({"type": "ImageToTextTask", "body": "<base64 image>"}))
 ```
-
-## Demo page
-
-The gateway listens on 127.0.0.1 only, because the demo page carries the client key. Open `http://localhost:8000/demo` (or `/`) in a browser on this machine. The page lists all 19 task types the engine reports, with the public key already filled in, and a button to test each one or all of them live. Add `?run=all` to auto-run the sequence.
-
-Last full run (2026-12-22): 19 of 19 returned a correct answer. reCAPTCHA v3 (14-18 s), Turnstile (14 s), OCR (2 s) and classification (2 s) are fast; the three reCAPTCHA v2 types take 86-183 s and hCaptcha 22 s with the vision patches in `engine/patches/` and the default models above. Each browser task can stay pending for a few minutes, so the demo card timeout is 480 s.
 
 ## Limits
 
