@@ -561,6 +561,20 @@ class TestClassification:
         Report.add({"case": case["name"], "url": "synthetic", "seconds": 0.0, "e2e": "no", "status": "pass" if ok else "fail", "note": f"got={got} expected={case['expected']}"})
         assert ok, reply
 
+    def test_real_recaptcha_v2_grid_e2e(self) -> None:
+        started = time.monotonic()
+        request = {
+            "mode": "grid_solve",
+            "url": V2_CHECKBOX_URL,
+            "gateway_url": "http://gateway:8000",
+            "client_key": DotEnvReader.client_key(),
+            "task_type": "ReCaptchaV2Classification",
+        }
+        outcome = DriverClient.send(request)
+        ok = bool(outcome.get("success"))
+        Report.add({"case": "ReCaptchaV2Classification@realdemo", "url": V2_CHECKBOX_URL, "seconds": round(time.monotonic() - started, 1), "e2e": "yes", "status": "pass" if ok else "fail", "note": str(outcome.get("text"))[:SNIPPET_160]})
+        assert ok, str(outcome.get("text", ""))[:SNIPPET_400]
+
 
 class ErrorChecks:
     @classmethod

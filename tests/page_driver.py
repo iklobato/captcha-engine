@@ -12,6 +12,7 @@ import json
 import sys
 from typing import Any
 
+import httpx
 from playwright.async_api import Page
 
 DEFAULT_WAIT_MS = 4000
@@ -22,6 +23,25 @@ PAGE_TIMEOUT_MS = 45000
 VIEWPORT_WIDTH = 1280
 VIEWPORT_HEIGHT = 900
 TEXT_LIMIT = 2400
+GRID_WAIT_MS = 3500
+FORM_SUBMIT_WAIT_MS = 3500
+CELL_CLICK_WAIT_MS = 400
+MAX_GRID_ROUNDS = 8
+CLICK_TIMEOUT_MS = 15000
+HTTP_TIMEOUT_SECONDS = 60.0
+POLL_ATTEMPTS = 30
+POLL_SECONDS = 2.0
+TOKEN_MIN_LENGTH = 20
+RECAPTCHA_ANCHOR_FRAME = "iframe[title='reCAPTCHA']"
+RECAPTCHA_ANCHOR = "#recaptcha-anchor"
+GRID_TARGET_SELECTOR = "#rc-imageselect-target"
+GRID_CELL_SELECTOR = "#rc-imageselect-target td"
+GRID_VERIFY_SELECTOR = "#recaptcha-verify-button"
+GRID_PROMPT_JS = (
+    "() => (document.querySelector('.rc-imageselect-desc-wrapper')?.innerText || '')"
+    ".replace(/\\s+/g, ' ').replace('If there are none, click skip', '').trim()"
+)
+TOKEN_JS = "() => (document.querySelector('[name=\"g-recaptcha-response\"]') || {}).value || ''"
 
 FILL_JS = """
 ([names, value]) => {
@@ -57,6 +77,7 @@ class PageDriver:
             "submit": self._submit,
             "capture": self._capture,
             "text": self._text,
+            "grid_solve": self._grid_solve,
         }
         mode = str(request.get("mode", "submit"))
         return await handlers[mode]()
@@ -143,6 +164,89 @@ class PageDriver:
         await page.get_by_role("button", name=label, exact=False).first.click(
             timeout=CLICK_TIMEOUT_MS
         )
+
+    async def _grid_solve(self) -> dict[str, Any]:
+        browser, page = await self._open_browser()
+        await self._goto(page, self._request["url"])
+        anchor = page.frame_locator(RECAPTCHA_ANCHOR_FRAME).locator(RECAPTCHA_ANCHOR)
+        await anchor.click(timeout=CLICK_TIMEOUT_MS)
+        await page.wait_for_timeout(GRID_WAIT_MS)
+        solved = await self._solve_grid_rounds(page)
+        if solved:
+            outcome = await self._submitted_grid_outcome(page)
+        else:
+            outcome = await self._collect_grid_outcome(page)
+        await browser.close()
+        return outcome
+
+    async def _solve_grid_rounds(self, page: Page) -> bool:
+        for _ in range(MAX_GRID_ROUNDS):
+            if await self._page_token(page):
+                return True
+            frame = self._captcha_frame(page)
+            if frame is None:
+                await page.wait_for_timeout(GRID_WAIT_MS)
+                continue
+            await self._solve_one_grid(page, frame)
+        return await self._page_token(page)
+
+    async def _solve_one_grid(self, page: Page, frame: Any) -> None:
+        prompt = str(await frame.evaluate(GRID_PROMPT_JS))
+        target = frame.locator(GRID_TARGET_SELECTOR).first
+        image = base64.b64encode(await target.screenshot()).decode()
+        cells = await self._ask_classifier(image, prompt)
+        locator = frame.locator(GRID_CELL_SELECTOR)
+        for index in cells:
+            await locator.nth(int(index)).click()
+            await page.wait_for_timeout(CELL_CLICK_WAIT_MS)
+        await frame.locator(GRID_VERIFY_SELECTOR).click()
+        await page.wait_for_timeout(GRID_WAIT_MS)
+
+    async def _ask_classifier(self, image: str, prompt: str) -> list[Any]:
+        task = {"type": self._request["task_type"], "image": image, "question": prompt}
+        payload = {"clientKey": self._request["client_key"], "task": task}
+        base_url = self._request["gateway_url"]
+        async with httpx.AsyncClient(base_url=base_url, timeout=HTTP_TIMEOUT_SECONDS) as client:
+            created = (await client.post("/createTask", json=payload)).json()
+            if created.get("errorId") != 0:
+                return []
+            return await self._poll_classifier(client, str(created["taskId"]))
+
+    async def _poll_classifier(self, client: httpx.AsyncClient, task_id: str) -> list[Any]:
+        payload = {"clientKey": self._request["client_key"], "taskId": task_id}
+        for _ in range(POLL_ATTEMPTS):
+            await asyncio.sleep(POLL_SECONDS)
+            reply = (await client.post("/getTaskResult", json=payload)).json()
+            if reply.get("status") != "ready":
+                continue
+            solution = reply.get("solution") or {}
+            answer = solution.get("objects", solution.get("answer", []))
+            return answer if isinstance(answer, list) else []
+        return []
+
+    def _captcha_frame(self, page: Page) -> Any | None:
+        return next((frame for frame in page.frames if "/bframe" in frame.url), None)
+
+    async def _page_token(self, page: Page) -> bool:
+        token = str(await page.evaluate(TOKEN_JS))
+        return len(token) > TOKEN_MIN_LENGTH
+
+    async def _submitted_grid_outcome(self, page: Page) -> dict[str, Any]:
+        await page.evaluate(SUBMIT_JS, None)
+        await page.wait_for_timeout(FORM_SUBMIT_WAIT_MS)
+        return await self._collect_grid_outcome(page)
+
+    async def _collect_grid_outcome(self, page: Page) -> dict[str, Any]:
+        page_text = (await page.inner_text("body"))[:TEXT_LIMIT]
+        lowered = page_text.lower()
+        success = "post data" in lowered and "something went wrong" not in lowered
+        return {
+            "ok": True,
+            "url": page.url,
+            "text": page_text,
+            "success": success,
+            "failure": not success,
+        }
 
     async def _collect(self, page: Page) -> dict[str, Any]:
         page_text = (await page.inner_text("body"))[:TEXT_LIMIT]

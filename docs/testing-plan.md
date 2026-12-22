@@ -130,6 +130,11 @@ Passed highlights:
 - Classification: all 7 synthetic cases exact; click annotation shape and bounds.
 - Error cases and two concurrent browser tasks.
 
+Follow-up after the matrix:
+
+- Added `test_real_recaptcha_v2_grid_e2e` (classification API drives the live appspot reCAPTCHA v2 challenge). First run failed after 8 rounds: the classification endpoint answered each grid (only one returned no JSON), but the page never issued a token. Left as a failing test to track the gap.
+- Real click annotation e2e on 2captcha clickcaptcha still needs a clicking driver; only the shape and bounds check exists.
+
 Failed cases:
 
 - `RecaptchaV3TaskProxyless@2captcha`: flaky, the 2captcha page navigates during `grecaptcha.execute`; it passed in an earlier run with the same code.
