@@ -9,10 +9,10 @@ services:
       CLIENT_KEY: ${ENGINE_CLIENT_KEY}
       CLOUD_BASE_URL: https://openrouter.ai/api/v1
       CLOUD_API_KEY: ${OPENROUTER_API_KEY}
-      CLOUD_MODEL: ${VISION_MODEL:-google/gemini-4-hydrogen}
+      CLOUD_MODEL: ${VISION_MODEL:-google/gemma-4-26b-a4b-it}
       LOCAL_BASE_URL: https://openrouter.ai/api/v1
       LOCAL_API_KEY: ${OPENROUTER_API_KEY}
-      LOCAL_MODEL: ${VISION_MODEL:-google/gemini-4-hydrogen}
+      LOCAL_MODEL: ${VISION_MODEL:-google/gemma-4-26b-a4b-it}
       BROWSER_HEADLESS: "true"
       CAPTCHA_TIMEOUT: "30"
       CAPTCHA_RETRIES: "3"

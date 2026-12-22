@@ -5,7 +5,7 @@ Self-hosted captcha solving API, YesCaptcha compatible. A thin FastAPI gateway o
 ## Requirements
 
 - Docker + Docker Compose
-- An OpenRouter API key with access to a vision model (default `google/gemini-4-hydrogen`, override with `VISION_MODEL`)
+- An OpenRouter API key with access to a vision model (default `google/gemma-4-26b-a4b-it`, override with `VISION_MODEL`). Reasoning-heavy models such as `google/gemini-4-hydrogen` spend the engine 1024-token budget on reasoning and return empty or truncated JSON; gemma 4 answered in under 1 s with valid JSON in the live OCR test.
 - Host memory around 3 GB free for the stack (engine 2 GB, gateway 256 MB)
 
 ## Setup
@@ -33,7 +33,7 @@ The `clientKey` you send is `PUBLIC_CLIENT_KEY`. The gateway swaps it for `ENGIN
 ### Image OCR example
 
 ```bash
-curl -s http://localhost:8000/createTask -H "Content-Type: application/json" -d '{"clientKey":"change-me-public-key","task":{"type":"ImageToTextTask","image":"aGVsbG8="}}'
+curl -s http://localhost:8000/createTask -H "Content-Type: application/json" -d '{"clientKey":"change-me-public-key","task":{"type":"ImageToTextTask","body":"<base64 of the captcha image>"}}'
 curl -s http://localhost:8000/getTaskResult -H "Content-Type: application/json" -d '{"clientKey":"change-me-public-key","taskId":"<taskId from createTask>"}'
 ```
 
